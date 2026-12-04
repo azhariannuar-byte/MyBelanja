@@ -25,6 +25,39 @@ main{max-width:780px;margin:auto;padding:12px}.tabs{display:grid;grid-template-c
   #tab-add .grid2{grid-template-columns:1fr}
   #tab-daily .filters{grid-template-columns:1fr}
 }
+
+/* iOS Safari: constrain native date controls and grid children to the viewport. */
+@media (max-width: 600px) {
+  #tab-add .grid2,
+  #tab-daily .filters {
+    grid-template-columns: minmax(0, 1fr) !important;
+    width: 100%;
+    min-width: 0;
+  }
+  #tab-add .grid2 > .field,
+  #tab-daily .filters > .field {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  #tab-add input,
+  #tab-daily input,
+  #tab-daily select {
+    display: block;
+    width: 100%;
+    min-width: 0 !important;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  #tab-add input[type="date"],
+  #tab-daily input[type="date"] {
+    width: 100%;
+    min-width: 0 !important;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
 </head>
