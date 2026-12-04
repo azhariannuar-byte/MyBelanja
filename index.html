@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MyBelanja HQ">
+<meta name="description" content="Penjejak perbelanjaan harian Malaysia. Expense-only, private and offline-ready.">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<title>MyBelanja HQ</title>
+<style>
+:root{--teal:#0f766e;--teal2:#ccfbf1;--ink:#17212b;--muted:#64748b;--line:#e2e8f0;--bg:#f4f7f8;--white:#fff;--red:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+header{background:var(--teal);color:white;padding:20px 18px 22px;border-radius:0 0 22px 22px}header .eyebrow{font-size:12px;opacity:.85;letter-spacing:.08em;text-transform:uppercase}h1{font-size:25px;margin:2px 0 0}header p{margin:4px 0 0;font-size:13px;opacity:.9}
+main{max-width:760px;margin:auto;padding:14px}.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:-4px}.metric,.panel{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:13px;box-shadow:0 2px 8px #0f172a08}.metric span{display:block;color:var(--muted);font-size:11px;min-height:30px}.metric strong{font-size:clamp(16px,4.3vw,21px);white-space:nowrap}.section-title{font-size:17px;margin:20px 2px 10px}.panel{margin-top:12px}.field{margin-bottom:12px}.field label{display:block;font-size:12px;font-weight:700;color:#475569;margin-bottom:5px}input,textarea,select{width:100%;border:1px solid #cbd5e1;border-radius:11px;padding:12px;font:inherit;background:white;color:var(--ink);min-height:46px}input:focus,textarea:focus,select:focus{outline:2px solid #99f6e4;border-color:var(--teal)}.amount{font-size:27px;font-weight:750;letter-spacing:.2px}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.chips{display:flex;flex-wrap:wrap;gap:7px}.chip{border:1px solid #cbd5e1;background:white;border-radius:999px;padding:8px 11px;font-size:12px;cursor:pointer}.chip.active{background:var(--teal);border-color:var(--teal);color:white}.subcat{font-size:12px;color:var(--muted);margin-top:6px}.btn{border:0;border-radius:12px;background:var(--teal);color:white;padding:13px 15px;font:700 14px system-ui;cursor:pointer;min-height:46px}.btn.secondary{background:#e2e8f0;color:#1e293b}.btn.danger{background:#fee2e2;color:#991b1b}.btn.full{width:100%}.actions{display:flex;gap:8px;flex-wrap:wrap}.actions .btn{flex:1}.break-row{margin:11px 0}.break-head{display:flex;justify-content:space-between;gap:10px;font-size:13px}.track{height:9px;background:#e2e8f0;border-radius:20px;overflow:hidden;margin-top:5px}.fill{height:100%;background:var(--teal);border-radius:20px}.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}.expense{border-top:1px solid var(--line);padding:12px 0;display:flex;gap:10px;align-items:center}.expense:first-child{border-top:0}.expense-main{flex:1;min-width:0}.expense-title{font-weight:700;overflow-wrap:anywhere}.expense-meta{font-size:11px;color:var(--muted)}.expense-amount{font-weight:750;white-space:nowrap}.tiny-actions{display:flex;gap:5px;margin-top:5px}.tiny-actions button{border:0;border-radius:7px;padding:5px 8px;background:#f1f5f9;font-size:11px}.empty{color:var(--muted);font-size:13px;text-align:center;padding:20px 5px}.notice{font-size:12px;color:var(--muted);margin-top:8px}.hidden{display:none!important}.status{font-size:12px;margin-top:8px;color:var(--teal);min-height:18px}.backup-area{display:flex;gap:8px;flex-wrap:wrap}.backup-area .btn{flex:1}.receipt-label{display:block;text-align:center;border:1px dashed var(--teal);color:var(--teal);border-radius:12px;padding:13px;font-weight:700;cursor:pointer}.receipt-label input{display:none}footer{text-align:center;color:var(--muted);font-size:11px;padding:20px 10px}
+@media(max-width:370px){.summary{gap:5px}.metric{padding:10px 8px}.metric span{font-size:10px}.metric strong{font-size:15px}.grid2{grid-template-columns:1fr}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
+</head>
+<body>
+<header><div class="eyebrow">Daily expense tracker · Malaysia</div><h1>MyBelanja HQ</h1><p>Rekod perbelanjaan sahaja. Tiada income atau money-in.</p></header>
+<main>
+<section class="summary" aria-label="Ringkasan perbelanjaan">
+<div class="metric"><span>Hari Ini</span><strong id="todayTotal">RM0.00</strong></div>
+<div class="metric"><span>Minggu Ini</span><strong id="weekTotal">RM0.00</strong></div>
+<div class="metric"><span>Bulan Ini (MTD)</span><strong id="monthTotal">RM0.00</strong></div>
+</section>
+
+<h2 class="section-title">Tambah perbelanjaan</h2>
+<section class="panel">
+<form id="expenseForm">
+<div class="field"><label for="amount">Jumlah (RM)</label><input class="amount" id="amount" type="number" inputmode="decimal" min="0.01" step="0.01" placeholder="0.00" required></div>
+<div class="grid2">
+<div class="field"><label for="date">Tarikh</label><input id="date" type="date" required></div>
+<div class="field"><label for="note">Nota / Merchant</label><input id="note" type="text" maxlength="100" placeholder="Contoh: 99 Speedmart" autocomplete="off"></div>
+</div>
+<div class="field"><label>Kategori</label><div id="categoryChips" class="chips"></div><div id="subcategory" class="subcat">Sub-kategori: Lain-lain</div></div>
+<div class="actions"><button class="btn full" id="saveBtn" type="submit">Simpan Perbelanjaan</button><button class="btn secondary hidden" id="cancelEdit" type="button">Batal Edit</button></div>
+<div class="status" id="formStatus" role="status"></div>
+</form>
+<div class="field" style="margin-top:14px;margin-bottom:0">
+<label class="receipt-label">📷 Snap / Upload Resit
+<input id="receipt" type="file" accept="image/*" capture="environment">
+</label>
+<div class="notice">OCR diproses pada peranti melalui Tesseract.js. Ketepatan bergantung pada kualiti gambar; semak jumlah dan merchant sebelum simpan. Muat turun OCR pertama memerlukan internet.</div>
+<div id="ocrStatus" class="status" aria-live="polite"></div>
+</div>
+</section>
+
+<h2 class="section-title">Pecahan kategori</h2>
+<section class="panel"><div id="breakdown"><div class="empty">Belum ada perbelanjaan.</div></div></section>
+
+<h2 class="section-title">Log perbelanjaan</h2>
+<section class="panel">
+<div class="filters">
+<div class="field"><label for="search">Cari merchant / nota</label><input id="search" type="search" placeholder="Cari..."></div>
+<div class="field"><label for="filterCategory">Kategori</label><select id="filterCategory"><option value="">Semua kategori</option></select></div>
+<div class="field"><label for="filterFrom">Dari tarikh</label><input id="filterFrom" type="date"></div>
+<div class="field"><label for="filterTo">Hingga tarikh</label><input id="filterTo" type="date"></div>
+</div>
+<div id="expenseList"></div>
+</section>
+
+<h2 class="section-title">Backup & pindah peranti</h2>
+<section class="panel">
+<p class="notice" style="margin-top:0">Data disimpan dalam storan pelayar pada peranti ini. Gunakan backup JSON untuk pindah antara Android dan iPhone. Simpan fail backup di tempat yang selamat.</p>
+<div class="backup-area"><button class="btn" id="copyBackup" type="button">Copy Backup JSON</button><button class="btn secondary" id="exportBackup" type="button">Muat Turun JSON</button></div>
+<div class="field" style="margin-top:12px"><label for="importFile">Import Backup JSON</label><input id="importFile" type="file" accept="application/json,.json"></div>
+<div class="actions"><button class="btn secondary full" id="importPaste" type="button">Import dari Clipboard</button></div>
+<div class="status" id="backupStatus" role="status"></div>
+</section>
+<footer>MyBelanja HQ v1 · Data disimpan secara lokal pada peranti anda.</footer>
+</main>
+<script>
+"use strict";
+(() => {
+const STORAGE_KEY = "mybelanja_hq_expenses_v1";
+const CATEGORIES = [
+ {name:"Makan & Minum", subs:["Mamak / Warung","Groceries","Kopi / Minuman","Food Delivery"]},
+ {name:"Kereta & Transport", subs:["Petrol (RON95)","Tol / TnG Reload","Parking","Servis & Maintenance Kereta"]},
+ {name:"Rumah & Bil", subs:["TNB (Elektrik)","Air Selangor (Air)","Unifi / Internet / Telco","Sewa / Maintenance Rumah"]},
+ {name:"Keluarga & Harian", subs:["Anak & Sekolah","Farmasi / Klinik","Barang Rumah / Personal Care","Shopping Online"]},
+ {name:"Komitmen & Sedekah", subs:["Sedekah / Masjid / Zakat","Takaful / Insurans","Ansuran / Loan","Lain-lain"]}
+];
+const RULES = [
+ [/99\s*speedmart|lotus'?s|jaya grocer|pasar|mydin|aeon big|econsave|grocer/i,0,1],
+ [/grabfood|shopeefood|foodpanda/i,0,3],
+ [/mamak|warung|restoran|restaurant|nasi|mee |kedai makan|ayam penyet|kopitiam/i,0,0],
+ [/starbucks|zus|tealive|kopi|coffee|dunkin|chatime|teh tarik/i,0,2],
+ [/petronas|shell|caltex|bhp|petrol|fuel/i,1,0],
+ [/tng|touch.?n.?go|tol|highway/i,1,1],
+ [/parking|parkir/i,1,2],
+ [/workshop|servis kereta|service car|tyre|tayar|bateri kereta/i,1,3],
+ [/tnb|tenaga nasional|elektrik|electric/i,2,0],
+ [/air selangor|syabas|water bill/i,2,1],
+ [/unifi|maxis|celcom|digi|umobile|yes 5g|internet|broadband|telco/i,2,2],
+ [/sewa rumah|maintenance rumah|residence|management fee/i,2,3],
+ [/school|sekolah|tadika|taska|tuition|buku sekolah/i,3,0],
+ [/guardian|watsons|farmasi|pharmacy|klinik|clinic|doctor/i,3,1],
+ [/mr diy|daiso|household|personal care|sabun|detergent/i,3,2],
+ [/shopee|lazada|tiktok shop/i,3,3],
+ [/masjid|surau|sedekah|zakat|infaq|derma/i,4,0],
+ [/takaful|insurance|insurans/i,4,1],
+ [/loan|ansuran|installment|financing/i,4,2]
+];
+let expenses = loadExpenses();
+let selectedCategory = 4;
+let selectedSub = 3;
+let editingId = null;
+const $ = id => document.getElementById(id);
+const money = n => "RM" + Number(n || 0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
+const todayISO = () => { const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+const parseDate = s => new Date(s+"T00:00:00");
+const safeText = s => String(s ?? "");
+function loadExpenses(){try{const raw=localStorage.getItem(STORAGE_KEY);const data=raw?JSON.parse(raw):[];return Array.isArray(data)?data.filter(x=>x&&x.id&&Number.isFinite(Number(x.amount))):[];}catch(e){return [];}}
+function persist(){localStorage.setItem(STORAGE_KEY,JSON.stringify(expenses));}
+function autoCategory(note){
+ const value=String(note||"");
+ for(const [regex,cat,sub] of RULES){if(regex.test(value))return {cat,sub};}
+ return {cat:4,sub:3};
+}
+function renderChips(){
+ $("categoryChips").innerHTML="";
+ CATEGORIES.forEach((c,i)=>{const b=document.createElement("button");b.type="button";b.className="chip"+(i===selectedCategory?" active":"");b.textContent=c.name;b.addEventListener("click",()=>{selectedCategory=i;selectedSub=0;renderChips();});$("categoryChips").appendChild(b);});
+ $("subcategory").textContent="Sub-kategori: "+CATEGORIES[selectedCategory].subs[selectedSub];
+}
+function setAutoCategory(){const found=autoCategory($("note").value);selectedCategory=found.cat;selectedSub=found.sub;renderChips();}
+function startOfWeek(d){const x=new Date(d);const day=(x.getDay()+6)%7;x.setDate(x.getDate()-day);x.setHours(0,0,0,0);return x;}
+function total(items){return items.reduce((sum,x)=>sum+Number(x.amount),0);}
+function renderSummary(){
+ const now=parseDate(todayISO()),weekStart=startOfWeek(now),monthStart=new Date(now.getFullYear(),now.getMonth(),1);
+ $("todayTotal").textContent=money(total(expenses.filter(x=>x.date===todayISO())));
+ $("weekTotal").textContent=money(total(expenses.filter(x=>parseDate(x.date)>=weekStart&&parseDate(x.date)<=now)));
+ $("monthTotal").textContent=money(total(expenses.filter(x=>{const d=parseDate(x.date);return d>=monthStart&&d<=now;})));
+}
+function renderBreakdown(){
+ const sums=CATEGORIES.map((c,i)=>({name:c.name,value:total(expenses.filter(x=>Number(x.category)===i))}));
+ const grand=total(expenses);
+ if(!grand){$("breakdown").innerHTML='<div class="empty">Belum ada perbelanjaan.</div>';return;}
+ $("breakdown").innerHTML=sums.map(x=>{const pct=x.value/grand*100;return `<div class="break-row"><div class="break-head"><span>${x.name}</span><strong>${money(x.value)} · ${pct.toFixed(1)}%</strong></div><div class="track"><div class="fill" style="width:${pct}%"></div></div></div>`;}).join("");
+}
+function renderFilterOptions(){
+ const sel=$("filterCategory");const old=sel.value;sel.innerHTML='<option value="">Semua kategori</option>'+CATEGORIES.map((c,i)=>`<option value="${i}">${c.name}</option>`).join("");sel.value=old;
+}
+function renderList(){
+ const q=$("search").value.trim().toLowerCase(),cat=$("filterCategory").value,from=$("filterFrom").value,to=$("filterTo").value;
+ const list=expenses.filter(x=>(!q||String(x.note||"").toLowerCase().includes(q))&&(cat===""||String(x.category)===cat)&&(!from||x.date>=from)&&(!to||x.date<=to)).sort((a,b)=>b.date.localeCompare(a.date)||Number(b.createdAt)-Number(a.createdAt));
+ if(!list.length){$("expenseList").innerHTML='<div class="empty">Tiada rekod yang sepadan.</div>';return;}
+ $("expenseList").innerHTML=list.map(x=>`<div class="expense"><div class="expense-main"><div class="expense-title">${escapeHTML(x.note||CATEGORIES[x.category]?.name||"Perbelanjaan")}</div><div class="expense-meta">${formatDate(x.date)} · ${CATEGORIES[x.category]?.name||"Lain-lain"} / ${CATEGORIES[x.category]?.subs[x.sub]||"Lain-lain"}</div><div class="tiny-actions"><button data-edit="${escapeHTML(x.id)}">Edit</button><button data-delete="${escapeHTML(x.id)}">Delete</button></div></div><div class="expense-amount">${money(x.amount)}</div></div>`).join("");
+ $("expenseList").querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>editExpense(b.dataset.edit)));
+ $("expenseList").querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>deleteExpense(b.dataset.delete)));
+}
+function escapeHTML(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function formatDate(s){const [y,m,d]=s.split("-");return `${d}/${m}/${y}`;}
+function render(){renderSummary();renderBreakdown();renderList();}
+function resetForm(){editingId=null;$("expenseForm").reset();$("date").value=todayISO();selectedCategory=4;selectedSub=3;renderChips();$("saveBtn").textContent="Simpan Perbelanjaan";$("cancelEdit").classList.add("hidden");}
+function editExpense(id){const x=expenses.find(e=>e.id===id);if(!x)return;editingId=id;$("amount").value=x.amount;$("date").value=x.date;$("note").value=x.note||"";selectedCategory=Number(x.category);selectedSub=Number(x.sub);renderChips();$("saveBtn").textContent="Kemaskini Perbelanjaan";$("cancelEdit").classList.remove("hidden");window.scrollTo({top:0,behavior:"smooth"});}
+function deleteExpense(id){if(!confirm("Padam rekod perbelanjaan ini?"))return;expenses=expenses.filter(x=>x.id!==id);persist();render();}
+$("expenseForm").addEventListener("submit",e=>{e.preventDefault();const amount=Number($("amount").value);const date=$("date").value;if(!Number.isFinite(amount)||amount<=0||!date){$("formStatus").textContent="Masukkan jumlah dan tarikh yang sah.";return;}
+ const existing=editingId?expenses.find(x=>x.id===editingId):null;const item={id:editingId||("e"+Date.now()+Math.random().toString(16).slice(2)),amount:Number(amount.toFixed(2)),date,note:$("note").value.trim(),category:selectedCategory,sub:selectedSub,createdAt:existing?.createdAt||Date.now()};
+ if(editingId)expenses=expenses.map(x=>x.id===editingId?item:x);else expenses.push(item);
+ persist();$("formStatus").textContent=editingId?"Rekod dikemaskini.":"Perbelanjaan disimpan.";resetForm();render();
+});
+$("note").addEventListener("input",setAutoCategory);
+$("cancelEdit").addEventListener("click",()=>{resetForm();$("formStatus").textContent="Edit dibatalkan.";});
+["search","filterCategory","filterFrom","filterTo"].forEach(id=>$(id).addEventListener(id==="search"?"input":"change",renderList));
+function backupData(){return JSON.stringify({app:"MyBelanja HQ",version:1,exportedAt:new Date().toISOString(),expenses},null,2);}
+$("copyBackup").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(backupData());$("backupStatus").textContent="Backup JSON telah disalin."; }catch(e){$("backupStatus").textContent="Clipboard tidak tersedia. Gunakan Muat Turun JSON.";}});
+$("exportBackup").addEventListener("click",()=>{const blob=new Blob([backupData()],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="mybelanja-backup-"+todayISO()+".json";a.click();URL.revokeObjectURL(url);$("backupStatus").textContent="Fail backup dimuat turun.";});
+function importData(data){const incoming=Array.isArray(data)?data:data?.expenses;if(!Array.isArray(incoming))throw new Error("Format backup tidak sah.");const cleaned=incoming.map(x=>{const amount=Number(x.amount);if(!Number.isFinite(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(x.date))return null;const c=Math.max(0,Math.min(4,Number(x.category)||4));return {id:String(x.id||("i"+Date.now()+Math.random())),amount:Number(amount.toFixed(2)),date:x.date,note:String(x.note||""),category:c,sub:Math.max(0,Math.min(3,Number(x.sub)||0)),createdAt:Number(x.createdAt)||Date.now()};}).filter(Boolean);
+ const map=new Map(expenses.map(x=>[x.id,x]));cleaned.forEach(x=>map.set(x.id,x));expenses=Array.from(map.values());persist();render();return cleaned.length;}
+$("importFile").addEventListener("change",async e=>{const f=e.target.files?.[0];if(!f)return;try{const n=importData(JSON.parse(await f.text()));$("backupStatus").textContent=`Import selesai: ${n} rekod diproses. Rekod sedia ada dengan ID sama dikemas kini.`;}catch(err){$("backupStatus").textContent="Import gagal: "+err.message;}e.target.value="";});
+$("importPaste").addEventListener("click",async()=>{try{const raw=await navigator.clipboard.readText();const n=importData(JSON.parse(raw));$("backupStatus").textContent=`Import selesai: ${n} rekod diproses.`;}catch(e){$("backupStatus").textContent="Tidak dapat membaca clipboard atau JSON tidak sah.";}});
+function findReceiptAmount(text){
+ const lines=text.split(/\n/).map(s=>s.trim()).filter(Boolean);
+ const candidates=[];
+ for(let i=0;i<lines.length;i++){
+  const line=lines[i], matches=[...line.matchAll(/(?:RM|MYR)?\s*(\d{1,6}[,.]\d{2})/gi)];
+  for(const m of matches){let v=Number(m[1].replace(",","."));if(v>0&&v<100000)candidates.push({value:v,score:/grand\s*total|total\s*(?:due|amount)?|amount\s*due|net\s*total/i.test(line)?10:/subtotal/i.test(line)?-2:0,index:i});}
+ }
+ candidates.sort((a,b)=>b.score-a.score||b.index-a.index||b.value-a.value);
+ return candidates[0]?.value||null;
+}
+$("receipt").addEventListener("change",async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ $("ocrStatus").textContent="Membaca resit..."; 
+ try{
+  if(!window.Tesseract)throw new Error("OCR belum dimuatkan. Sambungkan internet dan cuba lagi.");
+  const result=await Tesseract.recognize(file,"eng",{logger:m=>{if(m.status==="recognizing text")$("ocrStatus").textContent="OCR: "+Math.round((m.progress||0)*100)+"%";}});
+  const text=result.data.text||"";const lines=text.split(/\n/).map(s=>s.trim()).filter(Boolean);
+  const merchant=lines.find(s=>/[A-Za-z]{3}/.test(s)&&!/(receipt|tax invoice|cashier|invoice|reg no)/i.test(s)&&s.length<65)||"";
+  const amount=findReceiptAmount(text);
+  if(merchant){$("note").value=merchant;setAutoCategory();}
+  if(amount)$("amount").value=amount.toFixed(2);
+  $("ocrStatus").textContent=(merchant?"Merchant dikesan. ":"")+(amount?"Jumlah dikesan: "+money(amount)+". Semak sebelum simpan.":"Jumlah tidak dapat dikenal pasti. Masukkan secara manual.");
+ }catch(err){$("ocrStatus").textContent="OCR gagal: "+err.message;}
+ e.target.value="";
+});
+$("date").value=todayISO();renderFilterOptions();renderChips();render();
+if("serviceWorker" in navigator && location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}
+})();
+</script>
+</body>
+</html>
