@@ -1,4 +1,4 @@
-const CACHE_NAME = "mybelanja-v6";
+const CACHE_NAME = "mybelanja-v7";
 const APP_BASE = new URL("./", self.registration.scope);
 const CORE = [
   new URL("./", APP_BASE).href,
@@ -66,6 +66,24 @@ self.addEventListener("fetch", event => {
   }
 
   if (!url.pathname.startsWith(APP_BASE.pathname)) return;
+  // Page navigations are network-first so GitHub Pages deployments are picked up
+  // instead of showing an older cached index.html. Fall back to the offline app shell.
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request).then(response => {
+        if (response && response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then(cache => cache.put(request, copy));
+          caches.open(CACHE_NAME).then(cache => cache.put(new URL("./index.html", APP_BASE).href, response.clone()));
+        }
+        return response;
+      }).catch(() => caches.match(request).then(cached =>
+        cached || caches.match(new URL("./index.html", APP_BASE).href)
+      ))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(request).then(cached => cached || fetch(request).then(response => {
       if (response && response.ok) {
