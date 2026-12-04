@@ -1,4 +1,4 @@
-const CACHE_NAME = "mybelanja-v4";
+const CACHE_NAME = "mybelanja-v5";
 const APP_BASE = new URL("./", self.registration.scope);
 const CORE = [
   new URL("./", APP_BASE).href,
