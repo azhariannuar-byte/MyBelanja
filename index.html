@@ -46,7 +46,7 @@ main{max-width:780px;margin:auto;padding:12px}.tabs{display:grid;grid-template-c
 <div class="field"><label for="date">Date</label><input id="date" type="date" required></div>
 <div class="field"><label for="note">Note / Merchant</label><input id="note" type="text" maxlength="100" placeholder="e.g. 99 Speedmart, Mamak, Petronas" autocomplete="off"></div>
 </div>
-<div class="field"><label>Category</label><div id="categoryChips" class="chips"></div><div id="subcategory" class="subcat">Sub-category: General</div><div id="merchantWarning" class="warning hidden">Unrecognized merchant — please verify spelling or tap a category chip.</div></div>
+<div class="field"><label>Category</label><div id="categoryChips" class="chips"></div><div id="subcategoryChips" class="chips" style="margin-top:7px"></div><div id="subcategory" class="subcat">Sub-category: General</div><div id="onlineStatus" class="status" aria-live="polite"></div><div id="merchantWarning" class="warning hidden">Unrecognized merchant — please verify spelling or tap a category chip.</div></div>
 <div class="actions"><button class="btn full" id="saveBtn" type="submit">Save Expense</button><button class="btn secondary hidden" id="cancelEdit" type="button">Cancel Edit</button></div>
 <div class="status" id="formStatus" role="status"></div>
 </form>
@@ -102,7 +102,7 @@ main{max-width:780px;margin:auto;padding:12px}.tabs{display:grid;grid-template-c
 <div class="actions"><button class="btn secondary full" id="importPaste" type="button">Import from Clipboard</button></div>
 <div class="status" id="backupStatus" role="status"></div>
 </section>
-<footer>MyBelanja v2 · Local expense records</footer>
+<footer>MyBelanja v6 · Local expense records</footer>
 </main>
 <script>
 "use strict";
@@ -119,9 +119,9 @@ const CATEGORIES = [
 ];
 const KNOWN = [
  {terms:["shopeefood","grabfood","foodpanda"],cat:0,sub:3},
- {terms:["nasi lemak","nasi dagang","nasi kerabu","nasi ayam","nasi kandar","roti canai","burger king","ayam penyet","bean brothers"],cat:0,sub:0},
+ {terms:["nasi lemak","nasi dagang","nasi kerabu","nasi ayam","nasi kandar","roti canai","burger king","ayam penyet"],cat:0,sub:0},
  {terms:["99 speedmart","village grocer","jaya grocer","aeon big","speedmart","lotus","mydin","giant","nsk","pasar","grocery","groceries","sayur","buah","beras","telur","roti"],cat:0,sub:1},
- {terms:["zus","kenangan","luckin","chagee","bean brothers","tealive","starbucks","coffee","kopi","teh","milo","drink"],cat:0,sub:2},
+ {terms:["bean brothers","zus","kenangan","luckin","chagee","tealive","starbucks","coffee","kopi","teh","milo","drink","ais","panas","kosong","limau","sirap","laici","bandung","barli","cendol","jus","nescafe"],cat:0,sub:2},
  {terms:["mamak","warung","bihun","kuey teow","mee","tosai","takoyaki","burger","pizza","satay","ayam","ikan","kuih","karipap","cakoi","makan","lunch","dinner","breakfast","sarapan","kfc","mcdonald","mcd","dominos","nandos","salad"],cat:0,sub:0},
  {terms:["royal canin","cat litter","pasir kucing","cat food","makanan kucing","bioneko","frontline","purina"],cat:3,sub:4},
  {terms:["cat","kucing","pet","vet"],cat:3,sub:4},
@@ -157,13 +157,95 @@ function detectCategory(note){
  const n=norm(note);if(!n)return {cat:5,sub:0,recognized:false};
  const learned=loadLearnedRules();
  if(learned[n]&&Number.isInteger(learned[n].category)&&Number.isInteger(learned[n].subCategory))return {cat:learned[n].category,sub:learned[n].subCategory,recognized:true,learned:true};
- for(const item of KNOWN){for(const term of item.terms){const t=norm(term);if(phraseMatch(n,t))return {cat:item.cat,sub:item.sub,recognized:true};}}
+ // Malaysian drink/stall modifiers: exact whole words and phrases, not arbitrary substrings.
+ const drinkTerms=["ais","panas","kosong","limau","sirap","laici","bandung","barli","cendol","jus","nescafe"];
+ if(drinkTerms.some(t=>phraseMatch(n,t)))return {cat:0,sub:2,recognized:true};
+ // Specific-first whole-word/phrase matching.
+ for(const item of KNOWN){for(const term of item.terms){if(phraseMatch(n,norm(term)))return {cat:item.cat,sub:item.sub,recognized:true};}}
+ // Token-level fuzzy matching for short spelling mistakes, with conservative thresholds.
  const tokens=n.split(" ");let best={score:0,cat:5,sub:0};
- for(const item of KNOWN){for(const term of item.terms){const t=norm(term);for(const token of tokens){if(token.length<4||t.length<4)continue;const score=similarity(token,t);const threshold=Math.max(token.length,t.length)<=5?0.66:0.72;if(score>best.score&&score>=threshold)best={score,cat:item.cat,sub:item.sub};}}}
+ for(const item of KNOWN){for(const term of item.terms){const t=norm(term);for(const token of tokens){if(token.length<4||t.length<4)continue;const score=similarity(token,t);const threshold=Math.max(token.length,t.length)<=6?0.66:0.74;if(score>best.score&&score>=threshold)best={score,cat:item.cat,sub:item.sub};}}}
  return best.score?{cat:best.cat,sub:best.sub,recognized:true}:{cat:5,sub:0,recognized:false};
 }
-function renderChips(){const wrap=$("categoryChips");wrap.innerHTML="";CATEGORIES.forEach((c,i)=>{const b=document.createElement("button");b.type="button";b.className="chip"+(i===selectedCategory?" active":"");b.textContent=c.name;b.addEventListener("click",()=>{selectedCategory=i;selectedSub=0;manualCategoryChoice=true;$("merchantWarning").classList.add("hidden");renderChips();});wrap.appendChild(b);});$("subcategory").textContent="Sub-category: "+CATEGORIES[selectedCategory].subs[selectedSub];}
-function setAutoCategory(){manualCategoryChoice=false;const found=detectCategory($("note").value);selectedCategory=found.cat;selectedSub=found.sub;renderChips();$("merchantWarning").classList.toggle("hidden",found.recognized||!$("note").value.trim());}
+function renderChips(){
+ const wrap=$("categoryChips");wrap.innerHTML="";
+ CATEGORIES.forEach((c,i)=>{const b=document.createElement("button");b.type="button";b.className="chip"+(i===selectedCategory?" active":"");b.textContent=c.name;b.addEventListener("click",()=>{selectedCategory=i;selectedSub=0;manualCategoryChoice=true;$("merchantWarning").classList.add("hidden");$("onlineStatus").textContent="";renderChips();});wrap.appendChild(b);});
+ const subwrap=$("subcategoryChips");subwrap.innerHTML="";
+ CATEGORIES[selectedCategory].subs.forEach((sub,i)=>{const b=document.createElement("button");b.type="button";b.className="chip"+(i===selectedSub?" active":"");b.textContent=sub;b.addEventListener("click",()=>{selectedSub=i;manualCategoryChoice=true;$("merchantWarning").classList.add("hidden");renderChips();});subwrap.appendChild(b);});
+ $("subcategory").textContent="Selected sub-category: "+CATEGORIES[selectedCategory].subs[selectedSub];
+}
+function setAutoCategory(){
+ manualCategoryChoice=false;const found=detectCategory($("note").value);
+ selectedCategory=found.cat;selectedSub=found.sub;renderChips();
+ $("merchantWarning").classList.toggle("hidden",found.recognized||!$("note").value.trim());
+ $("onlineStatus").textContent="";
+ if(!found.recognized&&$("note").value.trim())scheduleOnlineIdentify($("note").value.trim());
+}
+let onlineLookupTimer=null,onlineLookupController=null,onlineLookupTerm="";
+function cacheOnlineRule(term,cat,sub,label){
+ const key=norm(term);if(!key)return;const rules=loadLearnedRules();
+ rules[key]={category:cat,subCategory:sub,source:"online",label,updatedAt:Date.now()};
+ try{localStorage.setItem(LEARNED_KEY,JSON.stringify(rules));}catch(e){}
+}
+function classifyOnlineText(text){
+ const t=norm(text);
+ const rules=[
+  {terms:["beverage","drink","drinks","syrup","tea","coffee","juice","minuman","sirap","laici","bandung","barley","nescafe"],cat:0,sub:2,label:"Beverage"},
+  {terms:["cat","pet","animal","kucing","veterinary"],cat:3,sub:4,label:"Pet / Cat Care"},
+  {terms:["fuel","petrol","gasoline","vehicle","automobile","car","tayar"],cat:1,sub:0,label:"Car & Transport"},
+  {terms:["supermarket","retail","grocery","groceries","store","market"],cat:0,sub:1,label:"Groceries"},
+  {terms:["food","dish","snack","restaurant","cuisine","makanan","meal"],cat:0,sub:0,label:"Food"}
+ ];
+ for(const r of rules)if(r.terms.some(w=>phraseMatch(t,norm(w))))return r;
+ return null;
+}
+async function wikipediaSearch(term,lang,signal){
+ const url="https://"+lang+".wikipedia.org/w/api.php?action=query&list=search&srsearch="+encodeURIComponent(term)+"&format=json&origin=*&srlimit=5";
+ const response=await fetch(url,{signal,headers:{"Accept":"application/json"}});
+ if(!response.ok)throw new Error("Wikipedia lookup failed");
+ const data=await response.json();
+ return (data.query?.search||[]).map(x=>({title:x.title,snippet:String(x.snippet||"").replace(/<[^>]*>/g," ")}));
+}
+async function openFoodFactsSearch(term,signal){
+ const url="https://world.openfoodfacts.org/cgi/search.pl?search_terms="+encodeURIComponent(term)+"&search_simple=1&action=process&json=1&page_size=5";
+ const response=await fetch(url,{signal,headers:{"Accept":"application/json"}});
+ if(!response.ok)throw new Error("OpenFoodFacts lookup failed");
+ const data=await response.json();
+ return (data.products||[]).slice(0,5).map(p=>({title:p.product_name||p.product_name_en||"",snippet:[p.brands,p.categories].filter(Boolean).join(" ")}));
+}
+function scheduleOnlineIdentify(term){
+ clearTimeout(onlineLookupTimer);if(onlineLookupController)onlineLookupController.abort();
+ onlineLookupTerm=term;
+ onlineLookupTimer=setTimeout(()=>identifyOnline(term),600);
+}
+async function identifyOnline(term){
+ if(norm($("note").value)!==norm(term)||manualCategoryChoice)return;
+ const key=norm(term),learned=loadLearnedRules();
+ if(learned[key])return;
+ onlineLookupController=new AbortController();const signal=onlineLookupController.signal;
+ $("onlineStatus").textContent="Searching online to identify this item…";
+ const languages=["en","ms"];let results=[];
+ try{
+  const responses=await Promise.allSettled([
+   wikipediaSearch(term,languages[0],signal),
+   wikipediaSearch(term,languages[1],signal),
+   openFoodFactsSearch(term,signal)
+  ]);
+  responses.forEach(r=>{if(r.status==="fulfilled")results.push(...r.value);});
+  if(signal.aborted||norm($("note").value)!==key||manualCategoryChoice)return;
+  const match=classifyOnlineText(results.map(r=>r.title+" "+r.snippet).join(" "));
+  if(match){
+   selectedCategory=match.cat;selectedSub=match.sub;cacheOnlineRule(term,match.cat,match.sub,match.label);renderChips();
+   $("merchantWarning").classList.add("hidden");
+   $("onlineStatus").textContent="Identified online: "+match.label+" → "+CATEGORIES[match.cat].name+" · "+CATEGORIES[match.cat].subs[match.sub];
+  }else{
+   $("onlineStatus").textContent=results.length?"Online search found no reliable category. Please choose a category.":"Online identification unavailable. Please choose a category.";
+  }
+ }catch(error){
+  if(error.name!=="AbortError")$("onlineStatus").textContent="Online identification unavailable. Please choose a category.";
+ }
+}
+
 function startOfWeek(d){const x=new Date(d);x.setDate(x.getDate()-(x.getDay()+6)%7);x.setHours(0,0,0,0);return x;}
 function total(items){return items.reduce((s,x)=>s+Number(x.amount),0);}
 function renderSummary(){const now=parseDate(todayISO()),week=startOfWeek(now),month=new Date(now.getFullYear(),now.getMonth(),1);$("todayTotal").textContent=money(total(expenses.filter(x=>x.date===todayISO())));$("weekTotal").textContent=money(total(expenses.filter(x=>parseDate(x.date)>=week&&parseDate(x.date)<=now)));$("monthTotal").textContent=money(total(expenses.filter(x=>{const d=parseDate(x.date);return d>=month&&d<=now;})));}
