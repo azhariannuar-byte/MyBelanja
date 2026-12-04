@@ -108,56 +108,62 @@ main{max-width:780px;margin:auto;padding:12px}.tabs{display:grid;grid-template-c
 "use strict";
 (() => {
 const STORAGE_KEY = "mybelanja_hq_expenses_v1";
+const LEARNED_KEY = "mybelanja_learned_rules";
 const CATEGORIES = [
  {name:"Food & Drink",subs:["Mamak / Warung","Groceries","Coffee / Drinks","Food Delivery"]},
  {name:"Car & Transport",subs:["RON95 Petrol","TnG / Tolls","Parking","Car Service & Maintenance"]},
  {name:"Home & Bills",subs:["TNB / Electricity","Air Selangor / Water","Unifi / Internet / Telco","Rent / Home Maintenance"]},
- {name:"Family & Daily",subs:["Children & School","Pharmacy / Clinic","Household / Personal Care","Online Shopping"]},
+ {name:"Family & Daily",subs:["Children & School","Pharmacy / Clinic","Household / Personal Care","Online Shopping","Pets / Cat Care"]},
  {name:"Commitments & Giving",subs:["Sedekah / Zakat","Takaful / Insurance","Installments / Loans","General"]},
  {name:"Uncategorized",subs:["General"]}
 ];
 const KNOWN = [
- {terms:["99 speedmart","speedmart","spedmart","sp eedmart"],cat:0,sub:1},
- {terms:["lotus","jaya grocer","pasar","mydin","aeon big","econsave","grocer"],cat:0,sub:1},
- {terms:["grabfood","shopeefood","foodpanda"],cat:0,sub:3},
- {terms:["mamak","mamk","warung","restoran","restaurant","nasi","kedai makan","ayam penyet","kopitiam"],cat:0,sub:0},
- {terms:["starbucks","zus","tealive","kopi","coffee","dunkin","chatime","teh tarik"],cat:0,sub:2},
- {terms:["petronas","petronas","shell","caltex","bhp","petrol","fuel","setel"],cat:1,sub:0},
- {terms:["tng","touch n go","touchngo","tol","toll","highway"],cat:1,sub:1},
- {terms:["parking","parkir"],cat:1,sub:2},
- {terms:["workshop","car service","tyre","tayar","car battery"],cat:1,sub:3},
- {terms:["tnb","tenaga nasional","electricity","electric"],cat:2,sub:0},
- {terms:["air selangor","syabas","water bill"],cat:2,sub:1},
- {terms:["unifi","maxis","celcom","digi","umobile","yes 5g","internet","broadband","telco"],cat:2,sub:2},
- {terms:["rent","home maintenance","management fee"],cat:2,sub:3},
+ {terms:["shopeefood","grabfood","foodpanda"],cat:0,sub:3},
+ {terms:["nasi lemak","nasi dagang","nasi kerabu","nasi ayam","nasi kandar","roti canai","burger king","ayam penyet","bean brothers"],cat:0,sub:0},
+ {terms:["99 speedmart","village grocer","jaya grocer","aeon big","speedmart","lotus","mydin","giant","nsk","pasar","grocery","groceries","sayur","buah","beras","telur","roti"],cat:0,sub:1},
+ {terms:["zus","kenangan","luckin","chagee","bean brothers","tealive","starbucks","coffee","kopi","teh","milo","drink"],cat:0,sub:2},
+ {terms:["mamak","warung","bihun","kuey teow","mee","tosai","takoyaki","burger","pizza","satay","ayam","ikan","kuih","karipap","cakoi","makan","lunch","dinner","breakfast","sarapan","kfc","mcdonald","mcd","dominos","nandos","salad"],cat:0,sub:0},
+ {terms:["royal canin","cat litter","pasir kucing","cat food","makanan kucing","bioneko","frontline","purina"],cat:3,sub:4},
+ {terms:["cat","kucing","pet","vet"],cat:3,sub:4},
+ {terms:["shopee","lazada","tiktok shop","carousell","grabmart","tiktok"],cat:3,sub:3},
+ {terms:["petronas","petron","shell","caltex","bhp","setel","petrol","ron95"],cat:1,sub:0},
+ {terms:["touch n go","touchngo","smart selangor","tng","rfid","tol","toll"],cat:1,sub:1},
+ {terms:["parking"],cat:1,sub:2},
+ {terms:["moaz","perodua","myvi","bjak","car wash","servis","tayar","minyak hitam"],cat:1,sub:3},
+ {terms:["air selangor","tenaga nasional","syabas","tnb"],cat:2,sub:0},
+ {terms:["unifi","maxis","celcom","digi","umobile","time","cuckoo","coway"],cat:2,sub:2},
+ {terms:["bil","bill","sewa","maintenance","jmb","rent","home maintenance","management fee"],cat:2,sub:3},
+ {terms:["masjid","surau","sedekah","zakat","infaq","derma","khairat"],cat:4,sub:0},
+ {terms:["takaful","insurance","insurans"],cat:4,sub:1},
+ {terms:["loan","ansuran","installment","financing"],cat:4,sub:2},
  {terms:["school","sekolah","tadika","taska","tuition","school book"],cat:3,sub:0},
  {terms:["guardian","watsons","pharmacy","farmasi","klinik","clinic","doctor"],cat:3,sub:1},
- {terms:["mr diy","daiso","household","personal care","detergent"],cat:3,sub:2},
- {terms:["shopee","lazada","tiktok shop"],cat:3,sub:3},
- {terms:["masjid","surau","sedekah","zakat","infaq","derma"],cat:4,sub:0},
- {terms:["takaful","insurance","insurans"],cat:4,sub:1},
- {terms:["loan","ansuran","installment","financing"],cat:4,sub:2}
+ {terms:["mr diy","daiso","household","personal care","detergent"],cat:3,sub:2}
 ];
-let expenses=loadExpenses(), selectedCategory=5, selectedSub=0, editingId=null, batch=[];
+let expenses=loadExpenses(), selectedCategory=5, selectedSub=0, editingId=null, batch=[], manualCategoryChoice=false;
 const $=id=>document.getElementById(id);
 const money=n=>"RM"+Number(n||0).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});
 const todayISO=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);};
 const parseDate=s=>new Date(s+"T00:00:00");
-function loadExpenses(){try{const raw=localStorage.getItem(STORAGE_KEY),data=raw?JSON.parse(raw):[];return Array.isArray(data)?data.filter(x=>x&&x.id&&Number.isFinite(Number(x.amount))).map(x=>({...x,category:Math.max(0,Math.min(5,Number(x.category)||0)),sub:Math.max(0,Math.min(3,Number(x.sub)||0))})):[];}catch(e){return [];}}
+function loadExpenses(){try{const raw=localStorage.getItem(STORAGE_KEY),data=raw?JSON.parse(raw):[];return Array.isArray(data)?data.filter(x=>x&&x.id&&Number.isFinite(Number(x.amount))).map(x=>({...x,category:Math.max(0,Math.min(5,Number(x.category)||0)),sub:Math.max(0,Math.min((CATEGORIES[Math.max(0,Math.min(5,Number(x.category)||0))]?.subs.length||1)-1,Number(x.sub)||0))})):[];}catch(e){return [];}}
 function persist(){localStorage.setItem(STORAGE_KEY,JSON.stringify(expenses));}
 function norm(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g," ").trim();}
 function levenshtein(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let prev=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){const cur=[i];for(let j=1;j<=n;j++)cur[j]=Math.min(cur[j-1]+1,prev[j]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur;}return prev[n];}
 function similarity(a,b){if(a===b)return 1;const max=Math.max(a.length,b.length);return max?1-levenshtein(a,b)/max:1;}
+function loadLearnedRules(){try{const rules=JSON.parse(localStorage.getItem(LEARNED_KEY)||"{}");return rules&&typeof rules==="object"&&!Array.isArray(rules)?rules:{};}catch(e){return {};}}
+function saveLearnedRule(keyword,cat,sub){const key=norm(keyword);if(!key||key.length<2)return;const rules=loadLearnedRules();rules[key]={category:Number(cat),subCategory:Number(sub),updatedAt:Date.now()};localStorage.setItem(LEARNED_KEY,JSON.stringify(rules));}
+function phraseMatch(text,term){return (" "+text+" ").includes(" "+term+" ");}
 function detectCategory(note){
  const n=norm(note);if(!n)return {cat:5,sub:0,recognized:false};
- for(const item of KNOWN){for(const term of item.terms){const t=norm(term);if(n.includes(t)||t.includes(n)&&n.length>=4)return {cat:item.cat,sub:item.sub,recognized:true};}}
- const tokens=n.split(" ");
- let best={score:0,cat:5,sub:0};
- for(const item of KNOWN){for(const term of item.terms){const t=norm(term);for(const token of tokens){if(token.length<4||t.length<4)continue;const score=similarity(token,t);const allowed=Math.max(token.length,t.length)<=5?0.66:0.72;if(score>best.score&&score>=allowed)best={score,cat:item.cat,sub:item.sub};}}}
+ const learned=loadLearnedRules();
+ if(learned[n]&&Number.isInteger(learned[n].category)&&Number.isInteger(learned[n].subCategory))return {cat:learned[n].category,sub:learned[n].subCategory,recognized:true,learned:true};
+ for(const item of KNOWN){for(const term of item.terms){const t=norm(term);if(phraseMatch(n,t))return {cat:item.cat,sub:item.sub,recognized:true};}}
+ const tokens=n.split(" ");let best={score:0,cat:5,sub:0};
+ for(const item of KNOWN){for(const term of item.terms){const t=norm(term);for(const token of tokens){if(token.length<4||t.length<4)continue;const score=similarity(token,t);const threshold=Math.max(token.length,t.length)<=5?0.66:0.72;if(score>best.score&&score>=threshold)best={score,cat:item.cat,sub:item.sub};}}}
  return best.score?{cat:best.cat,sub:best.sub,recognized:true}:{cat:5,sub:0,recognized:false};
 }
-function renderChips(){const wrap=$("categoryChips");wrap.innerHTML="";CATEGORIES.forEach((c,i)=>{const b=document.createElement("button");b.type="button";b.className="chip"+(i===selectedCategory?" active":"");b.textContent=c.name;b.addEventListener("click",()=>{selectedCategory=i;selectedSub=0;$("merchantWarning").classList.add("hidden");renderChips();});wrap.appendChild(b);});$("subcategory").textContent="Sub-category: "+CATEGORIES[selectedCategory].subs[selectedSub];}
-function setAutoCategory(){const found=detectCategory($("note").value);selectedCategory=found.cat;selectedSub=found.sub;renderChips();$("merchantWarning").classList.toggle("hidden",found.recognized||!$("note").value.trim());}
+function renderChips(){const wrap=$("categoryChips");wrap.innerHTML="";CATEGORIES.forEach((c,i)=>{const b=document.createElement("button");b.type="button";b.className="chip"+(i===selectedCategory?" active":"");b.textContent=c.name;b.addEventListener("click",()=>{selectedCategory=i;selectedSub=0;manualCategoryChoice=true;$("merchantWarning").classList.add("hidden");renderChips();});wrap.appendChild(b);});$("subcategory").textContent="Sub-category: "+CATEGORIES[selectedCategory].subs[selectedSub];}
+function setAutoCategory(){manualCategoryChoice=false;const found=detectCategory($("note").value);selectedCategory=found.cat;selectedSub=found.sub;renderChips();$("merchantWarning").classList.toggle("hidden",found.recognized||!$("note").value.trim());}
 function startOfWeek(d){const x=new Date(d);x.setDate(x.getDate()-(x.getDay()+6)%7);x.setHours(0,0,0,0);return x;}
 function total(items){return items.reduce((s,x)=>s+Number(x.amount),0);}
 function renderSummary(){const now=parseDate(todayISO()),week=startOfWeek(now),month=new Date(now.getFullYear(),now.getMonth(),1);$("todayTotal").textContent=money(total(expenses.filter(x=>x.date===todayISO())));$("weekTotal").textContent=money(total(expenses.filter(x=>parseDate(x.date)>=week&&parseDate(x.date)<=now)));$("monthTotal").textContent=money(total(expenses.filter(x=>{const d=parseDate(x.date);return d>=month&&d<=now;})));}
@@ -165,7 +171,7 @@ function escapeHTML(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":
 function formatDate(s){const [y,m,d]=s.split("-");return `${d}/${m}/${y}`;}
 function breakdown(items,container,includeSubs=false){const sum=total(items);if(!sum){container.innerHTML='<div class="empty">No expenses recorded for this period.</div>';return;}let html="";CATEGORIES.forEach((c,i)=>{const val=total(items.filter(x=>Number(x.category)===i));if(val<=0)return;const pct=val/sum*100;html+=`<div class="break-row"><div class="break-head"><span>${c.name}</span><strong>${money(val)} · ${pct.toFixed(1)}%</strong></div><div class="track"><div class="fill" style="width:${pct}%"></div></div></div>`;if(includeSubs)c.subs.forEach((sub,j)=>{const sv=total(items.filter(x=>Number(x.category)===i&&Number(x.sub)===j));if(sv>0){html+=`<div class="break-row" style="margin-left:13px"><div class="break-head"><span>${c.name} · ${sub}</span><strong>${money(sv)}</strong></div><div class="track"><div class="fill" style="width:${sv/sum*100}%"></div></div></div>`;}});});container.innerHTML=html;}
 function renderToday(){const list=expenses.filter(x=>x.date===todayISO());breakdown(list,$("todayBreakdown"));}
-function editExpense(id){const x=expenses.find(e=>e.id===id);if(!x)return;editingId=id;$("amount").value=(Number(x.amount)*100).toFixed(0);formatAmountDisplay();$("date").value=x.date;$("note").value=x.note||"";selectedCategory=Number(x.category);selectedSub=Number(x.sub);$("merchantWarning").classList.add("hidden");renderChips();$("saveBtn").textContent="Update Expense";$("cancelEdit").classList.remove("hidden");showTab("add");window.scrollTo({top:0,behavior:"smooth"});}
+function editExpense(id){const x=expenses.find(e=>e.id===id);if(!x)return;editingId=id;$("amount").value=(Number(x.amount)*100).toFixed(0);formatAmountDisplay();$("date").value=x.date;$("note").value=x.note||"";selectedCategory=Number(x.category);selectedSub=Number(x.sub);manualCategoryChoice=false;$("merchantWarning").classList.add("hidden");renderChips();$("saveBtn").textContent="Update Expense";$("cancelEdit").classList.remove("hidden");showTab("add");window.scrollTo({top:0,behavior:"smooth"});}
 function deleteExpense(id){if(!confirm("Delete this expense record?"))return;expenses=expenses.filter(x=>x.id!==id);persist();renderAll();}
 function renderExpenseRows(items){return items.map(x=>`<div class="expense"><div class="expense-main"><div class="expense-title">${escapeHTML(x.note||CATEGORIES[x.category]?.name||"Expense")}</div><div class="expense-meta">${formatDate(x.date)} · ${CATEGORIES[x.category]?.name||"Uncategorized"} / ${CATEGORIES[x.category]?.subs[x.sub]||"General"}</div><div class="tiny-actions"><button data-edit="${escapeHTML(x.id)}">Edit</button><button data-delete="${escapeHTML(x.id)}">Delete</button></div></div><div class="expense-amount">${money(x.amount)}</div></div>`).join("");}
 function bindRowActions(root){root.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>editExpense(b.dataset.edit)));root.querySelectorAll("[data-delete]").forEach(b=>b.addEventListener("click",()=>deleteExpense(b.dataset.delete)));}
@@ -177,8 +183,8 @@ document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>show
 function getCents(){const digits=$("amount").dataset.digits||"0";return Math.max(0,parseInt(digits,10)||0);}
 function formatAmountDisplay(){const cents=getCents();$("amount").value=(cents/100).toLocaleString("en-MY",{minimumFractionDigits:2,maximumFractionDigits:2});}
 $("amount").addEventListener("input",()=>{const digits=$("amount").value.replace(/\D/g,"").slice(0,12);$("amount").dataset.digits=digits||"0";formatAmountDisplay();});
-function resetForm(){editingId=null;$("expenseForm").reset();$("amount").dataset.digits="0";$("amount").value="0.00";$("date").value=todayISO();$("note").value="";selectedCategory=5;selectedSub=0;$("merchantWarning").classList.add("hidden");renderChips();$("saveBtn").textContent="Save Expense";$("cancelEdit").classList.add("hidden");}
-$("expenseForm").addEventListener("submit",e=>{e.preventDefault();const amount=getCents()/100,date=$("date").value;if(!Number.isFinite(amount)||amount<=0||!date){$("formStatus").textContent="Enter a valid amount and date.";return;}const existing=editingId?expenses.find(x=>x.id===editingId):null;const item={id:editingId||("e"+Date.now()+Math.random().toString(16).slice(2)),amount:Number(amount.toFixed(2)),date,note:$("note").value.trim(),category:selectedCategory,sub:selectedSub,createdAt:existing?.createdAt||Date.now()};if(editingId)expenses=expenses.map(x=>x.id===editingId?item:x);else expenses.push(item);persist();$("formStatus").textContent=editingId?"Expense updated.":"Expense saved.";resetForm();renderAll();});
+function resetForm(){editingId=null;manualCategoryChoice=false;$("expenseForm").reset();$("amount").dataset.digits="0";$("amount").value="0.00";$("date").value=todayISO();$("note").value="";selectedCategory=5;selectedSub=0;$("merchantWarning").classList.add("hidden");renderChips();$("saveBtn").textContent="Save Expense";$("cancelEdit").classList.add("hidden");}
+$("expenseForm").addEventListener("submit",e=>{e.preventDefault();const amount=getCents()/100,date=$("date").value;if(!Number.isFinite(amount)||amount<=0||!date){$("formStatus").textContent="Enter a valid amount and date.";return;}const existing=editingId?expenses.find(x=>x.id===editingId):null;const item={id:editingId||("e"+Date.now()+Math.random().toString(16).slice(2)),amount:Number(amount.toFixed(2)),date,note:$("note").value.trim(),category:selectedCategory,sub:selectedSub,createdAt:existing?.createdAt||Date.now()};if(editingId)expenses=expenses.map(x=>x.id===editingId?item:x);else expenses.push(item);if(manualCategoryChoice&&item.note)saveLearnedRule(item.note,item.category,item.sub);persist();$("formStatus").textContent=editingId?"Expense updated.":"Expense saved.";resetForm();renderAll();});
 $("note").addEventListener("input",setAutoCategory);
 $("cancelEdit").addEventListener("click",()=>{resetForm();$("formStatus").textContent="Edit cancelled.";});
 ["dailySearch","dailyCategory","dailyFrom","dailyTo"].forEach(id=>$(id).addEventListener(id==="dailySearch"?"input":"change",renderDaily));
@@ -186,7 +192,7 @@ $("reportMonth").addEventListener("change",renderMonthly);
 function backupData(){return JSON.stringify({app:"MyBelanja",version:2,exportedAt:new Date().toISOString(),expenses},null,2);}
 $("copyBackup").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(backupData());$("backupStatus").textContent="Backup JSON copied."; }catch(e){$("backupStatus").textContent="Clipboard unavailable. Use Download JSON instead."; }});
 $("exportBackup").addEventListener("click",()=>{const blob=new Blob([backupData()],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="mybelanja-backup-"+todayISO()+".json";a.click();URL.revokeObjectURL(url);$("backupStatus").textContent="Backup file downloaded.";});
-function importData(data){const incoming=Array.isArray(data)?data:data?.expenses;if(!Array.isArray(incoming))throw new Error("Invalid backup format.");const cleaned=incoming.map(x=>{const amount=Number(x.amount);if(!Number.isFinite(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(x.date))return null;const c=Math.max(0,Math.min(5,Number(x.category)||0));return {id:String(x.id||("i"+Date.now()+Math.random())),amount:Number(amount.toFixed(2)),date:x.date,note:String(x.note||""),category:c,sub:Math.max(0,Math.min(3,Number(x.sub)||0)),createdAt:Number(x.createdAt)||Date.now()};}).filter(Boolean);const map=new Map(expenses.map(x=>[x.id,x]));cleaned.forEach(x=>map.set(x.id,x));expenses=Array.from(map.values());persist();renderAll();return cleaned.length;}
+function importData(data){const incoming=Array.isArray(data)?data:data?.expenses;if(!Array.isArray(incoming))throw new Error("Invalid backup format.");const cleaned=incoming.map(x=>{const amount=Number(x.amount);if(!Number.isFinite(amount)||amount<=0||!/^\d{4}-\d{2}-\d{2}$/.test(x.date))return null;const c=Math.max(0,Math.min(5,Number(x.category)||0));return {id:String(x.id||("i"+Date.now()+Math.random())),amount:Number(amount.toFixed(2)),date:x.date,note:String(x.note||""),category:c,sub:Math.max(0,Math.min((CATEGORIES[c]?.subs.length||1)-1,Number(x.sub)||0)),createdAt:Number(x.createdAt)||Date.now()};}).filter(Boolean);const map=new Map(expenses.map(x=>[x.id,x]));cleaned.forEach(x=>map.set(x.id,x));expenses=Array.from(map.values());persist();renderAll();return cleaned.length;}
 $("importFile").addEventListener("change",async e=>{const f=e.target.files?.[0];if(!f)return;try{$("backupStatus").textContent=`Imported ${importData(JSON.parse(await f.text()))} expense record(s).`; }catch(err){$("backupStatus").textContent="Import failed: "+err.message;}e.target.value="";});
 $("importPaste").addEventListener("click",async()=>{try{$("backupStatus").textContent=`Imported ${importData(JSON.parse(await navigator.clipboard.readText()))} expense record(s).`;}catch(e){$("backupStatus").textContent="Clipboard unavailable or invalid JSON.";}});
 
