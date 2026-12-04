@@ -218,7 +218,7 @@ async function checkSharedReceipt(){try{const response=await fetch("./__mybelanj
 $("date").value=todayISO();$("reportMonth").value=todayISO().slice(0,7);$("amount").dataset.digits="0";renderChips();
 $("dailyCategory").innerHTML='<option value="">All categories</option>'+CATEGORIES.map((c,i)=>`<option value="${i}">${c.name}</option>`).join("");
 renderAll();
-if("serviceWorker" in navigator&&location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").then(()=>{if(new URLSearchParams(location.search).get("shared")==="1")checkSharedReceipt();}).catch(()=>{}));}
+if("serviceWorker" in navigator&&location.protocol!=="file:"){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js", { scope: "./" }).then(()=>{if(new URLSearchParams(location.search).get("shared")==="1")checkSharedReceipt();}).catch(()=>{}));}
 })();
 </script>
 </body>
