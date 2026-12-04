@@ -58,6 +58,18 @@ main{max-width:780px;margin:auto;padding:12px}.tabs{display:grid;grid-template-c
   }
 }
 
+
+/* Strict iOS Safari containment for every date input, including OCR review cards. */
+input[type="date"]{box-sizing:border-box;width:100%;max-width:100%;min-width:0;display:block;-webkit-appearance:none;appearance:none;overflow:hidden}
+#tab-add,#tab-daily,#tab-add .panel,#tab-daily .panel,#tab-add .field,#tab-daily .field,
+#tab-add .grid2,#tab-daily .filters,#tab-add .grid2>*,#tab-daily .filters>*,
+#batchReview,#batchItems,.batch-item,.batch-item .batch-date-field{min-width:0;max-width:100%}
+.batch-item .batch-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,105px);min-width:0;max-width:100%}
+.batch-item .batch-row>*{min-width:0;max-width:100%}
+.batch-item .batch-date-field,.batch-item .batch-date-field input[type="date"]{width:100%;min-width:0;max-width:100%}
+@media(max-width:600px){#tab-add .grid2,#tab-daily .filters{grid-template-columns:minmax(0,1fr)!important}
+#tab-add .grid2>.field,#tab-daily .filters>.field{width:100%;min-width:0;max-width:100%}}
+
 </style>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js" defer></script>
 </head>
@@ -195,6 +207,11 @@ function detectCategory(note){
  const n=norm(note);if(!n)return {cat:5,sub:0,recognized:false};
  const learned=loadLearnedRules();
  if(learned[n]&&Number.isInteger(learned[n].category)&&Number.isInteger(learned[n].subCategory))return {cat:learned[n].category,sub:learned[n].subCategory,recognized:true,learned:true};
+ // OCR-friendly pet matching for standalone and compound merchant words.
+ const petTokens=n.split(" ");
+ if(petTokens.some(t=>t==="cat"||t.includes("catz")||t.startsWith("catfood")||
+   t==="pet"||t.startsWith("petshop")||t==="vet"||t.startsWith("vet")||
+   t==="kucing"||t.startsWith("kucing"))) return {cat:3,sub:4,recognized:true};
  // Malaysian drink/stall modifiers: exact whole words and phrases, not arbitrary substrings.
  const drinkTerms=["ais","panas","kosong","limau","sirap","laici","bandung","barli","cendol","jus","nescafe"];
  if(drinkTerms.some(t=>phraseMatch(n,t)))return {cat:0,sub:2,recognized:true};
@@ -229,7 +246,7 @@ function classifyOnlineText(text){
  const t=norm(text);
  const rules=[
   {terms:["beverage","drink","drinks","syrup","tea","coffee","juice","minuman","sirap","laici","bandung","barley","nescafe"],cat:0,sub:2,label:"Beverage"},
-  {terms:["cat","pet","animal","kucing","veterinary"],cat:3,sub:4,label:"Pet / Cat Care"},
+  {terms:["cat","catz","cat food","pet","petshop","animal","kucing","veterinary","vet"],cat:3,sub:4,label:"Pet / Cat Care"},
   {terms:["fuel","petrol","gasoline","vehicle","automobile","car","tayar"],cat:1,sub:0,label:"Car & Transport"},
   {terms:["supermarket","retail","grocery","groceries","store","market"],cat:0,sub:1,label:"Groceries"},
   {terms:["food","dish","snack","restaurant","cuisine","makanan","meal"],cat:0,sub:0,label:"Food"}
@@ -256,6 +273,19 @@ function scheduleOnlineIdentify(term){
  onlineLookupTerm=term;
  onlineLookupTimer=setTimeout(()=>identifyOnline(term),600);
 }
+async function identifyOCRMerchant(term){
+ const local=detectCategory(term);if(local.recognized)return local;
+ const key=norm(term),learned=loadLearnedRules();
+ if(learned[key]&&Number.isInteger(learned[key].category)&&Number.isInteger(learned[key].subCategory))
+  return {cat:learned[key].category,sub:learned[key].subCategory,recognized:true,learned:true};
+ const controller=new AbortController(),signal=controller.signal;
+ const responses=await Promise.allSettled([wikipediaSearch(term,"en",signal),wikipediaSearch(term,"ms",signal),openFoodFactsSearch(term,signal)]);
+ const results=[];responses.forEach(r=>{if(r.status==="fulfilled")results.push(...r.value);});
+ const match=classifyOnlineText(results.map(r=>r.title+" "+r.snippet).join(" "));
+ if(match){cacheOnlineRule(term,match.cat,match.sub,match.label);return {cat:match.cat,sub:match.sub,recognized:true,online:true};}
+ return {cat:5,sub:0,recognized:false};
+}
+
 async function identifyOnline(term){
  if(norm($("note").value)!==norm(term)||manualCategoryChoice)return;
  const key=norm(term),learned=loadLearnedRules();
@@ -322,25 +352,59 @@ function receiptAmounts(text){
  lines.forEach((line,i)=>{for(const m of line.matchAll(re)){const amount=Number(m[1].replace(",","."));if(amount>0&&amount<100000){const score=/grand\s*total|total\s*(?:due|amount)?|amount\s*due|net\s*total/i.test(line)?8:/subtotal/i.test(line)?-2:0;found.push({amount,score,index:i,line});}}});
  found.sort((a,b)=>b.score-a.score||b.index-a.index);return found;
 }
+function parseReceiptDate(text){
+ const source=String(text||"");
+ const monthMap={jan:1,january:1,feb:2,february:2,mar:3,march:3,apr:4,april:4,may:5,jun:6,june:6,jul:7,july:7,aug:8,august:8,sep:9,sept:9,september:9,oct:10,october:10,nov:11,november:11,dec:12,december:12};
+ const yearValue=v=>{const n=Number(v);return String(v).length===2?(n<=69?2000+n:1900+n):n;};
+ const valid=(y,m,d)=>{if(!Number.isInteger(y)||!Number.isInteger(m)||!Number.isInteger(d)||m<1||m>12||d<1||d>31)return null;const dt=new Date(y,m-1,d);if(dt.getFullYear()!==y||dt.getMonth()!==m-1||dt.getDate()!==d)return null;return `${String(y).padStart(4,"0")}-${String(m).padStart(2,"0")}-${String(d).padStart(2,"0")}`;};
+ let m=source.match(/\b(20\d{2})-(\d{1,2})-(\d{1,2})(?=\b|T)/);
+ if(m){const d=valid(Number(m[1]),Number(m[2]),Number(m[3]));if(d)return d;}
+ m=source.match(/\b(\d{1,2})[/-](\d{1,2})[/-](\d{2}|20\d{2})(?=\b)/);
+ if(m){const d=valid(yearValue(m[3]),Number(m[2]),Number(m[1]));if(d)return d;}
+ m=source.match(/\b(\d{1,2})\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{2}|20\d{2})(?=\b)/i);
+ if(m){const d=valid(yearValue(m[3]),monthMap[m[2].toLowerCase()],Number(m[1]));if(d)return d;}
+ return todayISO();
+}
 function likelyMerchant(line){return /[A-Za-z]{3}/.test(line)&&!/(receipt|tax invoice|cashier|invoice|reg no|total|subtotal|change|balance|payment|transaction|date|time|reference|approval)/i.test(line)&&line.length<70;}
 function parseReceiptTransactions(text){
- const lines=text.split(/\n/).map(s=>s.replace(/\s+/g," ").trim()).filter(Boolean);
+ const lines=text.split(/\n/).map(s=>s.replace(/\s+/g," ").trim()).filter(Boolean),receiptDate=parseReceiptDate(text);
  const records=[];let currentMerchant="";
  for(let i=0;i<lines.length;i++){
   const line=lines[i];if(likelyMerchant(line)&&!/(touch.?n.?go|e.?wallet|transaction history|duitnow)/i.test(line))currentMerchant=line;
   const matches=[...line.matchAll(/(?:RM|MYR)\s*(\d{1,6}[,.]\d{2})/gi)];
-  for(const m of matches){const amount=Number(m[1].replace(",","."));if(amount>0&&amount<100000&&!/balance|available balance|cashback|refund/i.test(line)){let merchant=line.replace(m[0],"").replace(/[|•·-]/g," ").trim();if(!likelyMerchant(merchant))merchant=currentMerchant||"";if(merchant)records.push({merchant,amount,line});}}
+  for(const m of matches){const amount=Number(m[1].replace(",","."));if(amount>0&&amount<100000&&!/balance|available balance|cashback|refund/i.test(line)){let merchant=line.replace(m[0],"").replace(/[|•·-]/g," ").trim();if(!likelyMerchant(merchant))merchant=currentMerchant||"";if(merchant)records.push({merchant,amount,line,date:receiptDate});}}
  }
- if(!records.length){const vals=receiptAmounts(text);if(vals.length){const amount=vals[0].amount;const merchant=lines.find(likelyMerchant)||"Receipt expense";records.push({merchant,amount,line:"Receipt total"});}}
+ if(!records.length){const vals=receiptAmounts(text);if(vals.length){const amount=vals[0].amount,merchant=lines.find(likelyMerchant)||"Receipt expense";records.push({merchant,amount,line:"Receipt total",date:receiptDate});}}
  const seen=new Set();return records.filter(r=>{const k=norm(r.merchant)+"|"+r.amount;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,40);
 }
-function showBatch(records){batch=records.map((r,i)=>{const found=detectCategory(r.merchant);return {...r,include:true,category:found.cat,sub:found.sub};});$("batchItems").innerHTML=batch.map((r,i)=>`<div class="batch-item"><label><input type="checkbox" data-include="${i}" checked> Include transaction</label><div class="batch-row"><input data-merchant="${i}" value="${escapeHTML(r.merchant)}" aria-label="Merchant"><input data-amount="${i}" type="number" step="0.01" min="0.01" value="${r.amount.toFixed(2)}" aria-label="Amount in RM"></div><select data-category="${i}" aria-label="Category">${CATEGORIES.map((c,j)=>`<option value="${j}" ${j===r.category?"selected":""}>${c.name}</option>`).join("")}</select></div>`).join("");$("batchReview").classList.toggle("hidden",!batch.length);}
-$("batchItems").addEventListener("change",e=>{const el=e.target;if(el.dataset.include!==undefined)batch[Number(el.dataset.include)].include=el.checked;if(el.dataset.category!==undefined)batch[Number(el.dataset.category)].category=Number(el.value);});
+function renderBatch(){
+ $("batchItems").innerHTML=batch.map((r,i)=>`<div class="batch-item">
+ <label><input type="checkbox" data-include="${i}" ${r.include?"checked":""}> Include transaction</label>
+ <div class="batch-row"><input data-merchant="${i}" value="${escapeHTML(r.merchant)}" aria-label="Merchant"><input data-amount="${i}" type="number" step="0.01" min="0.01" value="${Number(r.amount).toFixed(2)}" aria-label="Amount in RM"></div>
+ <div class="field batch-date-field"><label for="batchDate${i}">Receipt date</label><input id="batchDate${i}" data-date="${i}" type="date" value="${escapeHTML(r.date||todayISO())}" aria-label="Expense date"></div>
+ <div class="field"><label for="batchCategory${i}">Category</label><select id="batchCategory${i}" data-category="${i}" aria-label="Category">${CATEGORIES.map((c,j)=>`<option value="${j}" ${j===r.category?"selected":""}>${c.name}</option>`).join("")}</select></div>
+ <div class="field"><label for="batchSubcategory${i}">Sub-category</label><select id="batchSubcategory${i}" data-subcategory="${i}" aria-label="Sub-category">${CATEGORIES[r.category].subs.map((sub,j)=>`<option value="${j}" ${j===r.sub?"selected":""}>${escapeHTML(sub)}</option>`).join("")}</select></div>
+ <div class="notice">${r.categorySource==="online"?"Online lookup category suggestion":r.categorySource==="learned"?"Saved learned category":"Auto-categorized suggestion"} · You can change it before saving.</div>
+ </div>`).join("");
+ $("batchReview").classList.toggle("hidden",!batch.length);
+}
+function showBatch(records){
+ batch=records.map(r=>{const f=detectCategory(r.merchant);return {...r,include:true,date:r.date||todayISO(),category:f.cat,sub:f.sub,categoryTouched:false,categorySource:f.learned?"learned":(f.recognized?"local":"local default")};});
+ renderBatch();
+ batch.forEach(async(record,index)=>{try{const f=await identifyOCRMerchant(record.merchant);if(!f||record.categoryTouched||!batch[index])return;record.category=f.cat;record.sub=f.sub;record.categorySource=f.online?"online":(f.learned?"learned":"local");renderBatch();}catch(error){}});
+}
+$("batchItems").addEventListener("change",e=>{
+ const el=e.target;
+ if(el.dataset.include!==undefined)batch[Number(el.dataset.include)].include=el.checked;
+ if(el.dataset.date!==undefined)batch[Number(el.dataset.date)].date=el.value||todayISO();
+ if(el.dataset.category!==undefined){const i=Number(el.dataset.category);batch[i].category=Number(el.value);batch[i].sub=0;batch[i].categoryTouched=true;renderBatch();}
+ if(el.dataset.subcategory!==undefined){const i=Number(el.dataset.subcategory);batch[i].sub=Number(el.value);batch[i].categoryTouched=true;}
+});
 $("batchItems").addEventListener("input",e=>{const el=e.target;if(el.dataset.merchant!==undefined)batch[Number(el.dataset.merchant)].merchant=el.value;if(el.dataset.amount!==undefined)batch[Number(el.dataset.amount)].amount=Number(el.value);});
 async function runOCR(file){if(!window.Tesseract)throw new Error("OCR library is not loaded. Connect to the internet and try again.");const result=await Tesseract.recognize(file,"eng",{logger:m=>{if(m.status==="recognizing text")$("ocrStatus").textContent="Reading receipt: "+Math.round((m.progress||0)*100)+"%";}});return result.data.text||"";}
 async function processReceiptFiles(files){if(!files?.length)return;batch=[];$("batchReview").classList.add("hidden");const all=[];try{for(let i=0;i<files.length;i++){const text=await runOCR(files[i]);all.push(...parseReceiptTransactions(text));}if(!all.length){$("ocrStatus").textContent="No merchant and amount pairs were detected. Please enter the expense manually.";return;}showBatch(all);$("ocrStatus").textContent=`Detected ${all.length} possible transaction(s). Review the details, then save selected items.`;}catch(err){$("ocrStatus").textContent="OCR failed: "+err.message;}}
 $("receipt").addEventListener("change",async e=>{await processReceiptFiles(Array.from(e.target.files||[]));e.target.value="";});
-$("saveBatch").addEventListener("click",()=>{const selected=batch.filter(x=>x.include&&Number.isFinite(Number(x.amount))&&Number(x.amount)>0);if(!selected.length){$("ocrStatus").textContent="Select at least one valid transaction.";return;}selected.forEach(x=>{const item={id:"e"+Date.now()+Math.random().toString(16).slice(2),amount:Number(Number(x.amount).toFixed(2)),date:todayISO(),note:String(x.merchant||"Receipt expense"),category:Number.isFinite(Number(x.category))?Number(x.category):5,sub:Number.isFinite(Number(x.sub))?Number(x.sub):0,createdAt:Date.now()};expenses.push(item);});persist();renderAll();batch=[];$("batchReview").classList.add("hidden");$("ocrStatus").textContent=`Saved ${selected.length} expense(s).`;});
+$("saveBatch").addEventListener("click",()=>{const selected=batch.filter(x=>x.include&&Number.isFinite(Number(x.amount))&&Number(x.amount)>0);if(!selected.length){$("ocrStatus").textContent="Select at least one valid transaction.";return;}selected.forEach(x=>{const item={id:"e"+Date.now()+Math.random().toString(16).slice(2),amount:Number(Number(x.amount).toFixed(2)),date:/^\d{4}-\d{2}-\d{2}$/.test(String(x.date||""))?x.date:todayISO(),note:String(x.merchant||"Receipt expense"),category:Number.isFinite(Number(x.category))?Number(x.category):5,sub:Number.isFinite(Number(x.sub))?Number(x.sub):0,createdAt:Date.now()};expenses.push(item);});persist();renderAll();batch=[];$("batchReview").classList.add("hidden");$("ocrStatus").textContent=`Saved ${selected.length} expense(s).`;});
 
 async function checkSharedReceipt(){try{const response=await fetch("./__mybelanja_shared_receipt__",{cache:"no-store"});if(!response.ok)return;const blob=await response.blob();if(blob.size){showTab("add");$("ocrStatus").textContent="Receipt received from Share. Starting OCR...";await processReceiptFiles([new File([blob],"shared-receipt.jpg",{type:blob.type||"image/jpeg"})]);}}catch(e){$("ocrStatus").textContent="Could not open the shared image. You can upload it manually.";}}
 $("date").value=todayISO();$("reportMonth").value=todayISO().slice(0,7);$("amount").dataset.digits="0";renderChips();
