@@ -1,6 +1,5 @@
-const CACHE_NAME = "mybelanja-v3";
+const CACHE_NAME = "mybelanja-v4";
 const APP_BASE = new URL("./", self.registration.scope);
-const SHARED_RECEIPT_URL = new URL("./__mybelanja_shared_receipt__", APP_BASE).href;
 const CORE = [
   new URL("./", APP_BASE).href,
   new URL("./index.html", APP_BASE).href,
@@ -8,6 +7,7 @@ const CORE = [
   new URL("./icon-192.png", APP_BASE).href,
   new URL("./icon-512.png", APP_BASE).href
 ];
+const SHARED_RECEIPT_URL = new URL("./__mybelanja_shared_receipt__", APP_BASE).href;
 
 self.addEventListener("install", event => {
   event.waitUntil(
@@ -32,7 +32,7 @@ self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Android Web Share Target: store the posted image, then open the app in its own scope.
+  // Android Web Share Target: store an incoming receipt image for the app to OCR.
   if (request.method === "POST" && url.origin === APP_BASE.origin &&
       url.pathname === APP_BASE.pathname.replace(/\/?$/, "/")) {
     event.respondWith((async () => {
@@ -43,11 +43,11 @@ self.addEventListener("fetch", event => {
           const cache = await caches.open(CACHE_NAME);
           await cache.put(
             SHARED_RECEIPT_URL,
-            new Response(file, { headers: { "Content-Type": file.type || "image/jpeg" } })
+            new Response(file, {headers: {"Content-Type": file.type || "image/jpeg"}})
           );
         }
       } catch (error) {
-        // Redirect to the app; the UI provides manual upload if a share payload is unavailable.
+        // Return to the app; manual receipt upload remains available as a fallback.
       }
       return Response.redirect(new URL("./?shared=1", APP_BASE).href, 303);
     })());
@@ -60,14 +60,12 @@ self.addEventListener("fetch", event => {
     event.respondWith(
       caches.open(CACHE_NAME)
         .then(cache => cache.match(SHARED_RECEIPT_URL))
-        .then(response => response || new Response("", { status: 404 }))
+        .then(response => response || new Response("", {status: 404}))
     );
     return;
   }
 
-  // Only handle requests within this GitHub Pages project scope.
   if (!url.pathname.startsWith(APP_BASE.pathname)) return;
-
   event.respondWith(
     caches.match(request).then(cached => cached || fetch(request).then(response => {
       if (response && response.ok) {
